@@ -113,7 +113,7 @@ export function HomePage({
       category: e.category,
       amount: Number(e.amount),
       date: e.expense_date,
-      linkTo: '/personal',
+      linkTo: '/app/personal',
     })),
     ...groupShares.map((s) => ({
       id: `g-${s.id}`,
@@ -125,7 +125,7 @@ export function HomePage({
       category: s.group_expenses.category,
       amount: Number(s.owed_amount),
       date: s.group_expenses.expense_date,
-      linkTo: `/groups/${s.group_expenses.group_id}`,
+      linkTo: `/app/groups/${s.group_expenses.group_id}`,
     })),
   ]
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -198,7 +198,7 @@ export function HomePage({
         {/* Personal vs Group Share Breakdown */}
         <div className="grid grid-cols-2 gap-2.5 mt-4">
           <Link
-            to="/personal"
+            to="/app/personal"
             className="rounded-2xl bg-white/10 hover:bg-white/15 p-3 transition"
           >
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-200">
@@ -210,7 +210,7 @@ export function HomePage({
             </div>
           </Link>
           <Link
-            to="/groups"
+            to="/app/groups"
             className="rounded-2xl bg-white/10 hover:bg-white/15 p-3 transition"
           >
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-200">
@@ -235,7 +235,7 @@ export function HomePage({
           Log Expense
         </button>
         <Link
-          to="/groups"
+          to="/app/groups"
           className="flex items-center justify-center gap-2 rounded-2xl bg-white border border-slate-200 hover:border-emerald-300 py-3 px-4 text-sm font-semibold text-slate-800 shadow-xs transition"
         >
           <Users className="w-4 h-4 text-emerald-600" />
@@ -248,7 +248,7 @@ export function HomePage({
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-slate-800">This Month&apos;s Activity</h2>
           <Link
-            to="/personal"
+            to="/app/personal"
             className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800"
           >
             View all

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Mail, Sparkles, UserCheck, ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { GoogleIcon } from './GoogleIcon';
 
 interface AuthScreenProps {
   title?: string;
@@ -15,14 +16,26 @@ export function AuthScreen({
   emailRedirectTo,
   onSuccess,
 }: AuthScreenProps) {
-  const { signInAsGuest, sendEmailOtp, verifyEmailOtp } = useAuth();
+  const { signInWithGoogle, signInAsGuest, sendEmailOtp, verifyEmailOtp } = useAuth();
   const [mode, setMode] = useState<'guest' | 'email'>('guest');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setGoogleLoading(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in with Google.');
+      setGoogleLoading(false);
+    }
+  };
 
   const handleGuestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,6 +95,24 @@ export function AuthScreen({
         <p className="text-slate-600 text-sm mb-6 leading-relaxed">{subtitle}</p>
 
         <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/70 border border-slate-100 p-5">
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={submitting || googleLoading}
+            className="w-full rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.99] disabled:opacity-50 border border-slate-200 hover:border-slate-300 text-slate-800 font-semibold py-3.5 px-4 flex items-center justify-center gap-3 shadow-sm transition"
+          >
+            <GoogleIcon />
+            <span>{googleLoading ? 'Connecting to Google…' : 'Continue with Google'}</span>
+          </button>
+
+          <div className="relative my-5 flex items-center">
+            <div className="flex-grow border-t border-slate-200" />
+            <span className="mx-3 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              or
+            </span>
+            <div className="flex-grow border-t border-slate-200" />
+          </div>
+
           <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl mb-5">
             <button
               type="button"
@@ -140,8 +171,8 @@ export function AuthScreen({
 
               <button
                 type="submit"
-                disabled={submitting || !displayName.trim()}
-                className="w-full rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-50 text-white font-semibold py-3.5 px-4 flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 transition"
+                disabled={submitting || googleLoading || !displayName.trim()}
+                className="w-full rounded-2xl bg-brand-700 hover:bg-brand-800 active:scale-[0.99] disabled:opacity-50 text-white font-semibold py-3.5 px-4 flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/20 transition"
               >
                 <UserCheck className="w-4 h-4" />
                 {submitting ? 'Starting…' : 'Start Instantly'}
@@ -170,8 +201,8 @@ export function AuthScreen({
 
               <button
                 type="submit"
-                disabled={submitting || !email.trim()}
-                className="w-full rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-50 text-white font-semibold py-3.5 px-4 flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 transition"
+                disabled={submitting || googleLoading || !email.trim()}
+                className="w-full rounded-2xl bg-brand-700 hover:bg-brand-800 active:scale-[0.99] disabled:opacity-50 text-white font-semibold py-3.5 px-4 flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/20 transition"
               >
                 <Mail className="w-4 h-4" />
                 {submitting ? 'Sending…' : 'Send Magic Link & OTP'}
@@ -203,8 +234,8 @@ export function AuthScreen({
 
               <button
                 type="submit"
-                disabled={submitting || otpCode.trim().length < 6}
-                className="w-full rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold py-3.5 px-4 transition"
+                disabled={submitting || googleLoading || otpCode.trim().length < 6}
+                className="w-full rounded-2xl bg-brand-700 hover:bg-brand-800 disabled:opacity-50 text-white font-semibold py-3.5 px-4 transition"
               >
                 {submitting ? 'Verifying…' : 'Verify & Continue'}
               </button>

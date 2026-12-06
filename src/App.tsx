@@ -1,87 +1,75 @@
-import { useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { useAuth } from './contexts/AuthContext';
-import { AuthScreen } from './components/AuthScreen';
-import { Layout } from './components/Layout';
-import { QuickAddModal } from './components/QuickAddModal';
-import { HomePage } from './pages/HomePage';
-import { PersonalPage } from './pages/PersonalPage';
-import { GroupsPage } from './pages/GroupsPage';
-import { GroupDetailPage } from './pages/GroupDetailPage';
-import { JoinGroupPage } from './pages/JoinGroupPage';
-import { ProfilePage } from './pages/ProfilePage';
-import type { PersonalExpense } from './types/database';
+import { LandingPage } from './pages/LandingPage';
+import { BlogIndexPage } from './pages/BlogIndexPage';
+import { BlogPostPage } from './pages/BlogPostPage';
+import { BillSplitterPage } from './pages/BillSplitterPage';
+import { PrivacyPage } from './pages/PrivacyPage';
+import { TermsPage } from './pages/TermsPage';
+import { AboutPage } from './pages/AboutPage';
+import { ContactPage } from './pages/ContactPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
-function AuthenticatedShell() {
-  const { user, loading } = useAuth();
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
-  const [editingExpense, setEditingExpense] = useState<PersonalExpense | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+const LazyAppShell = lazy(() => import('./pages/AppShell'));
+const LazyJoinShell = lazy(() =>
+  import('./pages/AppShell').then((mod) => ({ default: mod.JoinGroupShell })),
+);
 
-  if (loading) {
-    return (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-slate-50 gap-3 text-slate-500">
-        <Loader2 className="w-7 h-7 animate-spin text-emerald-600" />
-        <p className="text-sm font-medium">Loading Splitbux…</p>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <AuthScreen />;
-  }
-
-  const openQuickAdd = () => {
-    setEditingExpense(null);
-    setQuickAddOpen(true);
-  };
-
-  const openEditExpense = (expense: PersonalExpense) => {
-    setEditingExpense(expense);
-    setQuickAddOpen(true);
-  };
-
+export function AppLoadingShell({ label = 'Loading Splitbux…' }: { label?: string }) {
   return (
-    <Layout onQuickAdd={openQuickAdd}>
-      <Routes>
-        <Route
-          path="/"
-          element={<HomePage refreshKey={refreshKey} onQuickAdd={openQuickAdd} />}
-        />
-        <Route
-          path="/personal"
-          element={
-            <PersonalPage refreshKey={refreshKey} onEditExpense={openEditExpense} />
-          }
-        />
-        <Route path="/groups" element={<GroupsPage refreshKey={refreshKey} />} />
-        <Route
-          path="/groups/:groupId"
-          element={<GroupDetailPage refreshKey={refreshKey} />}
-        />
-        <Route path="/profile" element={<ProfilePage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-
-      <QuickAddModal
-        open={quickAddOpen}
-        editingExpense={editingExpense}
-        onClose={() => {
-          setQuickAddOpen(false);
-          setEditingExpense(null);
-        }}
-        onSaved={() => setRefreshKey((k) => k + 1)}
-      />
-    </Layout>
+    <main className="min-h-[100dvh] flex flex-col items-center justify-center bg-slate-50 gap-3 text-slate-600 px-4 text-center">
+      <Loader2 className="w-7 h-7 animate-spin text-brand-700" aria-hidden="true" />
+      <h1 className="text-lg font-extrabold text-slate-900">Splitbux</h1>
+      <p className="text-sm font-medium">{label}</p>
+    </main>
   );
 }
 
-export default function App() {
+export default function App({ isServer = false }: { isServer?: boolean }) {
   return (
     <Routes>
-      <Route path="/join/:inviteCode" element={<JoinGroupPage />} />
-      <Route path="/*" element={<AuthenticatedShell />} />
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/blog" element={<BlogIndexPage />} />
+      <Route path="/blog/page/:page" element={<BlogIndexPage />} />
+      <Route path="/blog/:slug" element={<BlogPostPage />} />
+      <Route path="/tools/bill-splitter" element={<BillSplitterPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/about" element={<AboutPage />} />
+      <Route path="/contact" element={<ContactPage />} />
+
+      <Route
+        path="/app/*"
+        element={
+          isServer ? (
+            <AppLoadingShell />
+          ) : (
+            <Suspense fallback={<AppLoadingShell />}>
+              <LazyAppShell />
+            </Suspense>
+          )
+        }
+      />
+      <Route
+        path="/join/:inviteCode"
+        element={
+          isServer ? (
+            <AppLoadingShell label="Checking group invite…" />
+          ) : (
+            <Suspense fallback={<AppLoadingShell label="Checking group invite…" />}>
+              <LazyJoinShell />
+            </Suspense>
+          )
+        }
+      />
+      <Route
+        path="/join"
+        element={<AppLoadingShell label="Open a Splitbux group invite link to join." />}
+      />
+
+      <Route path="/404" element={<NotFoundPage />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

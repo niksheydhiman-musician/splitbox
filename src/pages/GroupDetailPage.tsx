@@ -237,7 +237,7 @@ export function GroupDetailPage({ refreshKey }: { refreshKey: number }) {
           You may not have access to this group or the invite link is invalid.
         </p>
         <Link
-          to="/groups"
+          to="/app/groups"
           className="inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold px-4 py-2.5"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -254,7 +254,7 @@ export function GroupDetailPage({ refreshKey }: { refreshKey: number }) {
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <Link
-              to="/groups"
+              to="/app/groups"
               className="p-2 -ml-1 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100"
             >
               <ArrowLeft className="w-5 h-5" />

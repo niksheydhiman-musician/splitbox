@@ -7,17 +7,29 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'icon-maskable.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+      includeAssets: [
+        'icon.svg',
+        'icon-maskable.svg',
+        'apple-touch-icon.png',
+        'pwa-192x192.png',
+        'pwa-512x512.png',
+        'og-image.png',
+        'og-image.webp',
+        'screenshots/mobile-home.webp',
+        'screenshots/desktop-home.webp',
+      ],
       manifest: {
-        name: 'Splitbux — Personal & Group Expenses',
+        id: '/app',
+        name: 'Splitbux — Track Solo. Split Smart. Zero Ads.',
         short_name: 'Splitbux',
-        description: 'Mobile-first personal & group expense tracker with instant bill splitting and debt simplification.',
+        description:
+          'Personal & group expense tracker for India in ₹. Zero ads, zero SMS reading, instant WhatsApp invites.',
         theme_color: '#059669',
         background_color: '#f8fafc',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
-        start_url: '/',
+        start_url: '/app',
         categories: ['finance', 'utilities'],
         icons: [
           {
@@ -51,12 +63,46 @@ export default defineConfig({
             purpose: 'maskable',
           },
         ],
+        screenshots: [
+          {
+            src: '/screenshots/mobile-home.webp',
+            sizes: '540x960',
+            type: 'image/webp',
+            form_factor: 'narrow',
+            label: 'Splitbux monthly spend and recent activity on mobile',
+          },
+          {
+            src: '/screenshots/desktop-home.webp',
+            sizes: '1280x720',
+            type: 'image/webp',
+            form_factor: 'wide',
+            label: 'Splitbux personal expenses and simplified group settlements',
+          },
+        ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        // Never precache HTML or fall back to cached /index.html so prerendered pages and 404s stay fresh
+        globPatterns: ['**/*.{js,css,ico,png,svg,webp,woff2}'],
+        navigateFallback: null,
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
         runtimeCaching: [
+          {
+            urlPattern: ({ request }) => request.mode === 'navigate',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'html-pages-network-first',
+              networkTimeoutSeconds: 4,
+              expiration: {
+                maxEntries: 30,
+                maxAgeSeconds: 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',

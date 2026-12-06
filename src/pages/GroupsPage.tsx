@@ -5,6 +5,8 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { CreateGroupModal } from '../components/CreateGroupModal';
 import { ShareInviteButton } from '../components/ShareInviteButton';
+import { decodeSplitterState, type SplitterState } from '../lib/billSplitterShare';
+import { formatAmount } from '../lib/currency';
 import type { Group } from '../types/database';
 
 interface GroupCardItem extends Group {
@@ -22,6 +24,18 @@ export function GroupsPage({ refreshKey }: { refreshKey: number }) {
   const [joinCode, setJoinCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [importedSplit, setImportedSplit] = useState<SplitterState | null>(null);
+  const [importingGroup, setImportingGroup] = useState(false);
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith('#import=')) {
+      const decoded = decodeSplitterState(hash.slice('#import='.length));
+      if (decoded) {
+        setImportedSplit(decoded);
+      }
+    }
+  }, []);
 
   const loadGroups = useCallback(async () => {
     if (!user) return;
@@ -89,7 +103,7 @@ export function GroupsPage({ refreshKey }: { refreshKey: number }) {
         throw new Error(error?.message ?? 'Invalid invite code.');
       }
       setJoinCode('');
-      navigate(`/groups/${groupId}`);
+      navigate(`/app/groups/${groupId}`);
     } catch (err) {
       setJoinError(err instanceof Error ? err.message : 'Could not join group.');
     } finally {
@@ -114,6 +128,101 @@ export function GroupsPage({ refreshKey }: { refreshKey: number }) {
           New Group
         </button>
       </div>
+
+      {/* Imported Bill Splitter Banner */}
+      {importedSplit && (
+        <div className="rounded-3xl bg-emerald-50 border border-emerald-200 p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-brand-700">
+                Imported from Bill Splitter
+              </p>
+              <h2 className="text-base font-extrabold text-slate-900 mt-0.5">
+                {importedSplit.groupName} ({importedSplit.expenses.length} expense
+                {importedSplit.expenses.length === 1 ? '' : 's'})
+              </h2>
+              <p className="text-xs text-slate-600 mt-1">
+                Total:{' '}
+                <strong className="tabular-nums">
+                  {formatAmount(
+                    importedSplit.expenses.reduce((sum, e) => sum + e.amount, 0),
+                    importedSplit.currency,
+                  )}
+                </strong>{' '}
+                • Participants: {importedSplit.members.join(', ')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setImportedSplit(null);
+                window.history.replaceState(null, '', window.location.pathname);
+              }}
+              className="text-xs font-bold text-slate-600 hover:text-slate-900 px-2 py-1"
+            >
+              Dismiss
+            </button>
+          </div>
+          <button
+            type="button"
+            disabled={importingGroup}
+            onClick={async () => {
+              if (!user || !importedSplit) return;
+              setImportingGroup(true);
+              try {
+                const { data: created, error: createErr } = await supabase
+                  .from('groups')
+                  .insert({
+                    name: importedSplit.groupName,
+                    created_by: user.id,
+                  })
+                  .select('*')
+                  .single();
+                if (createErr || !created) {
+                  throw new Error(createErr?.message ?? 'Could not create group.');
+                }
+                await supabase
+                  .from('group_members')
+                  .upsert({ group_id: created.id, user_id: user.id, role: 'admin' });
+
+                for (const exp of importedSplit.expenses) {
+                  if (exp.amount <= 0) continue;
+                  const { data: insertedExp } = await supabase
+                    .from('group_expenses')
+                    .insert({
+                      group_id: created.id,
+                      paid_by: user.id,
+                      amount: exp.amount,
+                      description: `${exp.description} (Paid by ${exp.paidBy})`,
+                      category: 'Other',
+                      split_type: 'equal',
+                    })
+                    .select('id')
+                    .single();
+                  if (insertedExp) {
+                    await supabase.from('expense_splits').insert({
+                      expense_id: insertedExp.id,
+                      user_id: user.id,
+                      owed_amount: exp.amount,
+                    });
+                  }
+                }
+
+                window.history.replaceState(null, '', window.location.pathname);
+                setImportedSplit(null);
+                navigate(`/app/groups/${created.id}`);
+              } catch (err) {
+                setJoinError(err instanceof Error ? err.message : 'Unable to import group.');
+              } finally {
+                setImportingGroup(false);
+              }
+            }}
+            className="w-full rounded-2xl bg-brand-700 hover:bg-brand-800 disabled:opacity-50 text-white text-xs font-bold py-2.5 px-4 transition"
+          >
+            {importingGroup ? 'Creating Group…' : 'Create Group & Import Expenses'}
+          </button>
+        </div>
+      )}
 
       {/* Join via Invite Code */}
       <form
@@ -176,7 +285,7 @@ export function GroupsPage({ refreshKey }: { refreshKey: number }) {
               className="bg-white rounded-3xl border border-slate-100 shadow-xs p-4 space-y-3"
             >
               <Link
-                to={`/groups/${group.id}`}
+                to={`/app/groups/${group.id}`}
                 className="flex items-center justify-between gap-3 group"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -215,7 +324,7 @@ export function GroupsPage({ refreshKey }: { refreshKey: number }) {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         onCreated={() => void loadGroups()}
-        onOpenGroup={(id) => navigate(`/groups/${id}`)}
+        onOpenGroup={(id) => navigate(`/app/groups/${id}`)}
       />
     </div>
   );

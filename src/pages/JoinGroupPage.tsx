@@ -30,7 +30,7 @@ export function JoinGroupPage() {
         throw new Error(rpcError?.message ?? 'Invalid or expired invite link.');
       }
 
-      navigate(`/groups/${groupId}`, { replace: true });
+      navigate(`/app/groups/${groupId}`, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to join group.');
       setJoining(false);
@@ -84,7 +84,7 @@ export function JoinGroupPage() {
                 Try Again
               </button>
               <Link
-                to="/groups"
+                to="/app/groups"
                 className="flex-1 rounded-2xl bg-slate-100 text-slate-700 text-xs font-bold py-3"
               >
                 My Groups

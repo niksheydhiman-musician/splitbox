@@ -7,6 +7,13 @@ import {
 import { detectBrowserEnvironment } from '../browserDetect';
 import { formatAmount, getCurrencySymbol, normalizeCurrencyCode } from '../currency';
 import { buildPersonalExpensesCsv } from '../format';
+import { parseBlogMarkdown } from '../blog';
+import {
+  computeSplitterSummary,
+  decodeSplitterState,
+  DEFAULT_SPLITTER_STATE,
+  encodeSplitterState,
+} from '../billSplitterShare';
 
 describe('debtSimplifier', () => {
   it('simplifies circular and transitive group debts to minimum cash flow', () => {
@@ -124,5 +131,42 @@ describe('currency & format helpers', () => {
     );
     expect(csv).toContain('"Lunch, ""Special"" Thali"');
     expect(csv).toContain(',₹,');
+  });
+});
+
+describe('blog & bill splitter helpers', () => {
+  it('parses markdown frontmatter fields and body cleanly', () => {
+    const post = parseBlogMarkdown(`---
+title: Sample Post
+slug: sample-post
+excerpt: Short summary under 160 chars.
+date: 2026-12-01
+updated: 2026-12-05
+readTime: 3 min read
+author: Nikshey Dhiman
+image: /images/blog-trip-splits.webp
+---
+
+## Heading
+
+Paragraph body.
+`);
+    expect(post.title).toBe('Sample Post');
+    expect(post.slug).toBe('sample-post');
+    expect(post.bodyMarkdown).toContain('## Heading');
+  });
+
+  it('round-trips bill splitter state via URL-hash encoding and computes minimum transfers', () => {
+    const encoded = encodeSplitterState(DEFAULT_SPLITTER_STATE);
+    const decoded = decodeSplitterState(encoded);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.members).toEqual(['Aarav', 'Priya', 'Rohan']);
+
+    const summary = computeSplitterSummary(decoded!);
+    expect(summary.totalSpend).toBe(8400);
+    expect(summary.transfers).toEqual([
+      { fromUserId: 'Rohan', toUserId: 'Aarav', amount: 2800 },
+      { fromUserId: 'Priya', toUserId: 'Aarav', amount: 400 },
+    ]);
   });
 });

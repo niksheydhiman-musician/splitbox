@@ -1,11 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Mail, LogOut, CheckCircle2, ShieldAlert, User } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Mail, LogOut, CheckCircle2, ShieldAlert, Trash2, User } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getCurrencySymbol, normalizeCurrencyCode } from '../lib/currency';
 import { CurrencySelector } from '../components/CurrencySelector';
+import { GoogleIcon } from '../components/GoogleIcon';
 
 export function ProfilePage() {
-  const { user, profile, isAnonymous, updateProfile, linkEmailToGuest, signOut } = useAuth();
+  const {
+    user,
+    profile,
+    isAnonymous,
+    updateProfile,
+    linkEmailToGuest,
+    signInWithGoogle,
+    deleteAccountData,
+    signOut,
+  } = useAuth();
 
   const currencyCode = normalizeCurrencyCode(profile?.currency);
   const currencySymbol = getCurrencySymbol(currencyCode);
@@ -19,8 +30,14 @@ export function ProfilePage() {
 
   const [linkEmail, setLinkEmail] = useState('');
   const [linking, setLinking] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
+
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     if (profile) {
@@ -82,6 +99,18 @@ export function ProfilePage() {
     }
   };
 
+  const handleGoogleSignIn = async () => {
+    setLinkError(null);
+    setLinkMessage(null);
+    setGoogleLoading(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : 'Unable to sign in with Google.');
+      setGoogleLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div>
@@ -115,6 +144,26 @@ export function ProfilePage() {
             </div>
           )}
 
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={linking || googleLoading}
+            className="w-full rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.99] disabled:opacity-50 border border-amber-200 hover:border-slate-300 text-slate-800 font-semibold py-3 px-4 flex items-center justify-center gap-3 shadow-sm transition"
+          >
+            <GoogleIcon />
+            <span className="text-sm">
+              {googleLoading ? 'Connecting to Google…' : 'Continue with Google'}
+            </span>
+          </button>
+
+          <div className="relative flex items-center py-0.5">
+            <div className="flex-grow border-t border-amber-200/80" />
+            <span className="mx-3 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-amber-800/70">
+              or link email
+            </span>
+            <div className="flex-grow border-t border-amber-200/80" />
+          </div>
+
           <form onSubmit={handleLinkEmail} className="flex gap-2">
             <input
               type="email"
@@ -126,7 +175,7 @@ export function ProfilePage() {
             />
             <button
               type="submit"
-              disabled={linking || !linkEmail.trim()}
+              disabled={linking || googleLoading || !linkEmail.trim()}
               className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold px-4 py-2.5 shrink-0"
             >
               <Mail className="w-3.5 h-3.5" />
@@ -142,9 +191,18 @@ export function ProfilePage() {
         className="bg-white rounded-3xl border border-slate-100 shadow-xs p-4 space-y-4"
       >
         <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
-            <User className="w-5 h-5" />
-          </div>
+          {profile?.avatar_url ? (
+            <img
+              src={profile.avatar_url}
+              alt={profile.display_name ?? 'Profile avatar'}
+              referrerPolicy="no-referrer"
+              className="w-10 h-10 rounded-2xl object-cover shrink-0"
+            />
+          ) : (
+            <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <User className="w-5 h-5" />
+            </div>
+          )}
           <div className="min-w-0">
             <p className="text-sm font-bold text-slate-900 truncate">
               {profile?.display_name ?? 'Guest'}
@@ -225,6 +283,93 @@ export function ProfilePage() {
         <LogOut className="w-4 h-4" />
         Sign Out
       </button>
+
+      {/* In-App Account & Data Deletion (DPDP Act) */}
+      <section className="rounded-3xl bg-white border border-rose-200/80 p-4 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Delete Account &amp; Data</h2>
+            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+              Erase your personal expenses, group memberships, and profile data immediately under
+              the DPDP Act. See our{' '}
+              <Link to="/privacy" className="font-semibold text-brand-700 underline">
+                Privacy Policy
+              </Link>{' '}
+              for full erasure support.
+            </p>
+          </div>
+          {!deleteOpen && (
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteOpen(true);
+                setDeleteError(null);
+              }}
+              className="rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-bold px-3 py-2 shrink-0 transition"
+            >
+              Delete Data
+            </button>
+          )}
+        </div>
+
+        {deleteOpen && (
+          <div className="space-y-3 pt-2 border-t border-rose-100">
+            {deleteError && (
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700">
+                {deleteError}
+              </div>
+            )}
+            <label
+              htmlFor="delete-confirm-input"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Type <span className="font-mono font-bold text-rose-700">DELETE</span> to permanently
+              remove your personal data and sign out:
+            </label>
+            <input
+              id="delete-confirm-input"
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="DELETE"
+              className="w-full rounded-2xl border border-rose-300 bg-rose-50/40 px-3.5 py-2 text-sm font-mono font-bold text-slate-900 outline-none focus:border-rose-500"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteOpen(false);
+                  setDeleteConfirmText('');
+                  setDeleteError(null);
+                }}
+                className="flex-1 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold py-2.5"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingAccount || deleteConfirmText.trim() !== 'DELETE'}
+                onClick={async () => {
+                  setDeletingAccount(true);
+                  setDeleteError(null);
+                  try {
+                    await deleteAccountData();
+                  } catch (err) {
+                    setDeleteError(
+                      err instanceof Error ? err.message : 'Could not delete account data.',
+                    );
+                    setDeletingAccount(false);
+                  }
+                }}
+                className="flex-1 rounded-2xl bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white text-xs font-bold py-2.5 inline-flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {deletingAccount ? 'Deleting…' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

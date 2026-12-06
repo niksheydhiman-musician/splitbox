@@ -10,6 +10,7 @@ interface AuthContextValue {
   loading: boolean;
   isAnonymous: boolean;
   refreshProfile: () => Promise<Profile | null>;
+  signInWithGoogle: () => Promise<void>;
   signInAsGuest: (displayName: string) => Promise<User>;
   sendEmailOtp: (email: string, redirectTo?: string) => Promise<void>;
   verifyEmailOtp: (email: string, token: string) => Promise<User>;
@@ -17,10 +18,32 @@ interface AuthContextValue {
   updateProfile: (
     patch: Partial<Pick<Profile, 'display_name' | 'monthly_budget' | 'currency'>>,
   ) => Promise<Profile>;
+  deleteAccountData: () => Promise<{ authUserDeleted: boolean }>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+function extractUserMetadata(authUser: User) {
+  const meta = authUser.user_metadata ?? {};
+  const fullName =
+    typeof meta.full_name === 'string' && meta.full_name.trim()
+      ? meta.full_name.trim()
+      : typeof meta.name === 'string' && meta.name.trim()
+        ? meta.name.trim()
+        : typeof meta.display_name === 'string' && meta.display_name.trim()
+          ? meta.display_name.trim()
+          : null;
+
+  const avatarUrl =
+    typeof meta.avatar_url === 'string' && meta.avatar_url.trim()
+      ? meta.avatar_url.trim()
+      : typeof meta.picture === 'string' && meta.picture.trim()
+        ? meta.picture.trim()
+        : null;
+
+  return { fullName, avatarUrl };
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -28,63 +51,76 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadOrCreateProfile = useCallback(async (authUser: User): Promise<Profile | null> => {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', authUser.id)
-      .maybeSingle();
+  const loadOrCreateProfile = useCallback(
+    async (authUser: User, options?: { isSignIn?: boolean }): Promise<Profile | null> => {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', authUser.id)
+        .maybeSingle();
 
-    if (error) {
-      console.error('Failed to fetch profile:', error.message);
-      return null;
-    }
-
-    const metaName =
-      typeof authUser.user_metadata?.display_name === 'string'
-        ? authUser.user_metadata.display_name
-        : null;
-
-    if (data) {
-      // Backfill display_name or email if trigger left it blank
-      if ((!data.display_name && metaName) || (!data.email && authUser.email)) {
-        const { data: updated } = await supabase
-          .from('profiles')
-          .update({
-            display_name: data.display_name ?? metaName,
-            email: data.email ?? authUser.email ?? null,
-          })
-          .eq('id', authUser.id)
-          .select('*')
-          .single();
-        if (updated) {
-          setProfile(updated);
-          return updated;
-        }
+      if (error) {
+        console.error('Failed to fetch profile:', error.message);
+        return null;
       }
-      setProfile(data);
-      return data;
-    }
 
-    const { data: inserted, error: insertError } = await supabase
-      .from('profiles')
-      .upsert({
-        id: authUser.id,
-        display_name: metaName ?? (authUser.email ? authUser.email.split('@')[0] : 'Guest'),
-        email: authUser.email ?? null,
-        currency: 'INR',
-      })
-      .select('*')
-      .single();
+      const { fullName, avatarUrl } = extractUserMetadata(authUser);
+      const emailPrefix = authUser.email ? authUser.email.split('@')[0] : null;
 
-    if (insertError) {
-      console.error('Failed to initialize profile:', insertError.message);
-      return null;
-    }
+      if (data) {
+        const shouldSyncName = Boolean(
+          fullName &&
+            (!data.display_name ||
+              data.display_name === 'Guest' ||
+              (options?.isSignIn && emailPrefix && data.display_name === emailPrefix)),
+        );
+        const shouldSyncAvatar = Boolean(avatarUrl && data.avatar_url !== avatarUrl);
+        const shouldSyncEmail = Boolean(authUser.email && !data.email);
 
-    setProfile(inserted);
-    return inserted;
-  }, []);
+        if (shouldSyncName || shouldSyncAvatar || shouldSyncEmail) {
+          const { data: updated, error: updateError } = await supabase
+            .from('profiles')
+            .update({
+              display_name: shouldSyncName ? fullName : data.display_name,
+              avatar_url: shouldSyncAvatar ? avatarUrl : data.avatar_url,
+              email: data.email ?? authUser.email ?? null,
+            })
+            .eq('id', authUser.id)
+            .select('*')
+            .single();
+          if (updateError) {
+            console.error('Failed to sync profile metadata:', updateError.message);
+          } else if (updated) {
+            setProfile(updated);
+            return updated;
+          }
+        }
+        setProfile(data);
+        return data;
+      }
+
+      const { data: inserted, error: insertError } = await supabase
+        .from('profiles')
+        .upsert({
+          id: authUser.id,
+          display_name: fullName ?? emailPrefix ?? 'Guest',
+          email: authUser.email ?? null,
+          avatar_url: avatarUrl,
+          currency: 'INR',
+        })
+        .select('*')
+        .single();
+
+      if (insertError) {
+        console.error('Failed to initialize profile:', insertError.message);
+        return null;
+      }
+
+      setProfile(inserted);
+      return inserted;
+    },
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -103,12 +139,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
       if (nextSession?.user) {
-        void loadOrCreateProfile(nextSession.user);
+        void loadOrCreateProfile(nextSession.user, {
+          isSignIn: event === 'SIGNED_IN',
+        });
       } else {
         setProfile(null);
       }
@@ -125,6 +163,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!user) return null;
     return loadOrCreateProfile(user);
   }, [user, loadOrCreateProfile]);
+
+  const signInWithGoogle = useCallback(async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin + '/app/profile',
+      },
+    });
+    if (error) {
+      throw new Error(error.message);
+    }
+  }, []);
 
   const signInAsGuest = useCallback(
     async (displayName: string): Promise<User> => {
@@ -219,6 +269,65 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
+  const deleteAccountData = useCallback(async (): Promise<{ authUserDeleted: boolean }> => {
+    if (!user) throw new Error('You must be signed in.');
+
+    // Delete user-owned personal expenses and group memberships under RLS
+    const { error: personalErr } = await supabase
+      .from('personal_expenses')
+      .delete()
+      .eq('user_id', user.id);
+    if (personalErr) {
+      throw new Error(personalErr.message);
+    }
+
+    await supabase.from('group_members').delete().eq('user_id', user.id);
+
+    // Try optional Postgres RPC (if deployed) that deletes auth.users cleanly
+    let authUserDeleted = false;
+    const { error: rpcError } = await supabase.rpc('delete_own_account' as never);
+    if (!rpcError) {
+      authUserDeleted = true;
+    } else {
+      // Remove profile row, or anonymize if shared group_expenses foreign keys remain
+      const { error: profileDeleteErr } = await supabase
+        .from('profiles')
+        .delete()
+        .eq('id', user.id);
+
+      if (profileDeleteErr) {
+        await supabase
+          .from('profiles')
+          .update({
+            display_name: 'Deleted User',
+            email: null,
+            avatar_url: null,
+            monthly_budget: null,
+          })
+          .eq('id', user.id);
+      }
+    }
+
+    await supabase.auth.signOut();
+    setProfile(null);
+    setSession(null);
+    setUser(null);
+
+    if (typeof window !== 'undefined') {
+      try {
+        for (const key of Object.keys(window.localStorage)) {
+          if (key.startsWith('sb-') || key.includes('splitbux')) {
+            window.localStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+
+    return { authUserDeleted };
+  }, [user]);
+
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
     if (error) throw new Error(error.message);
@@ -236,11 +345,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         isAnonymous,
         refreshProfile,
+        signInWithGoogle,
         signInAsGuest,
         sendEmailOtp,
         verifyEmailOtp,
         linkEmailToGuest,
         updateProfile,
+        deleteAccountData,
         signOut,
       }}
     >
