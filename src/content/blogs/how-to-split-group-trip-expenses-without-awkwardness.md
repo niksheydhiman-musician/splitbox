@@ -1,5 +1,5 @@
 ---
-title: "How to Split Trip Expenses Fairly: Goa & Manali Group Guide"
+title: "How to Split Trip Expenses Fairly"
 slug: how-to-split-trip-expenses-with-friends
 excerpt: Learn how to split trip expenses fairly on Goa and Manali group trips: simple ₹ rules, selected-member splits, and fewer UPI transfers to settle up.
 date: 2026-12-06
